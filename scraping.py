@@ -210,3 +210,169 @@ try:
     files.download(output_file)
 except ImportError:
     print("Bukan lingkungan Google Colab. File tetap tersimpan di direktori kerja notebook.")
+
+# 10. Mengambil informasi lengkap artikel Wikipedia
+
+API_URL = "https://en.wikipedia.org/w/api.php"
+
+params = {
+    "action": "query",
+    "format": "json",
+    "titles": "Timeline of artificial intelligence",
+    "prop": "extracts|categories|links|images|revisions",
+    "exintro": 1,
+    "explaintext": 1,
+    "cllimit": "max",
+    "pllimit": "max",
+    "imlimit": "max",
+    "rvprop": "timestamp",
+    "rvlimit": 1
+}
+
+api_response = requests.get(
+    API_URL,
+    params=params,
+    headers=HEADERS,
+    timeout=30
+)
+api_response.raise_for_status()
+
+api_data = api_response.json()
+pages = api_data.get("query", {}).get("pages", {})
+page_data = next(iter(pages.values()))
+
+article_title = page_data.get("title", "Tidak diketahui")
+article_summary = page_data.get("extract", "")
+
+article_url = (
+    "https://en.wikipedia.org/wiki/"
+    + requests.utils.quote(article_title.replace(" ", "_"), safe="()_")
+)
+
+revision_list = page_data.get("revisions", [])
+last_revision = (
+    revision_list[0].get("timestamp")
+    if revision_list else None
+)
+
+categories = [
+    item["title"].replace("Category:", "")
+    for item in page_data.get("categories", [])
+]
+
+internal_links = page_data.get("links", [])
+image_titles = page_data.get("images", [])
+
+df_artikel = pd.DataFrame([{
+    "Title": article_title,
+    "Summary": article_summary,
+    "URL": article_url,
+    "Last_Revision": last_revision
+}])
+
+df_metadata = pd.DataFrame([{
+    "Title": article_title,
+    "Categories": "; ".join(categories),
+    "Category_Count": len(categories),
+    "Internal_Link_Count": len(internal_links),
+    "Image_Count": len(image_titles)
+}])
+
+display(df_artikel)
+display(df_metadata)
+
+# 11. Mengambil data jumlah kunjungan halaman Wikipedia
+
+from datetime import datetime, timedelta, timezone
+
+end_date = datetime.now(timezone.utc).date() - timedelta(days=2)
+start_date = end_date - timedelta(days=364)
+
+start_text = start_date.strftime("%Y%m%d")
+end_text = end_date.strftime("%Y%m%d")
+
+article_for_api = requests.utils.quote(
+    article_title.replace(" ", "_"), safe="()_"
+)
+
+pageviews_url = (
+    "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"
+    f"en.wikipedia.org/all-access/user/{article_for_api}/daily/"
+    f"{start_text}/{end_text}"
+)
+
+pv_response = requests.get(
+    pageviews_url, headers=HEADERS, timeout=30
+)
+pv_response.raise_for_status()
+
+pv_data = pv_response.json()
+
+df_pageviews = pd.DataFrame(pv_data.get("items", []))
+
+if not df_pageviews.empty:
+    df_pageviews = df_pageviews.rename(columns={
+        "article": "Article",
+        "timestamp": "Timestamp",
+        "views": "Views"
+    })
+
+    df_pageviews["Date"] = pd.to_datetime(
+        df_pageviews["Timestamp"].str[:8],
+        format="%Y%m%d",
+        errors="coerce"
+    )
+
+    df_pageviews = df_pageviews[
+        ["Article", "Date", "Views"]
+    ]
+
+display(df_pageviews.head())
+
+# 12. Menggabungkan data artikel dan metadata
+
+df_artikel_lengkap = df.copy()
+
+df_artikel_lengkap["Article_Title"] = article_title
+df_artikel_lengkap["Article_URL"] = article_url
+df_artikel_lengkap["Last_Revision"] = last_revision
+df_artikel_lengkap["Categories"] = "; ".join(categories)
+df_artikel_lengkap["Category_Count"] = len(categories)
+df_artikel_lengkap["Internal_Link_Count"] = len(internal_links)
+df_artikel_lengkap["Image_Count"] = len(image_titles)
+
+display(df_artikel_lengkap.head())
+
+# 13. Menyimpan seluruh hasil scraping
+
+df.to_csv(
+    "dataset_perkembangan_ai.csv",
+    index=False,
+    encoding="utf-8-sig"
+)
+
+df_artikel.to_csv(
+    "data_artikel.csv",
+    index=False,
+    encoding="utf-8-sig"
+)
+
+df_metadata.to_csv(
+    "data_metadata.csv",
+    index=False,
+    encoding="utf-8-sig"
+)
+
+df_pageviews.to_csv(
+    "data_pageviews.csv",
+    index=False,
+    encoding="utf-8-sig"
+)
+
+df_artikel_lengkap.to_csv(
+    "data_artikel_lengkap.csv",
+    index=False,
+    encoding="utf-8-sig"
+)
+
+print("Seluruh data berhasil disimpan!")
