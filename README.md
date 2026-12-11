@@ -66,3 +66,6 @@ Filter di sidebar: kata kunci dan rentang periode.
 - Jika scraping gagal, data lama tidak diubah. Detail error bisa dilihat di **Lihat log scraping** pada sidebar.
 - Teks Wikipedia memuat huruf non-Latin (misalnya "Banū Mūsā"). `scraping.py` memaksa output UTF-8 agar tidak error di Windows.
 - Jangan unggah `.streamlit/secrets.toml` dan folder `.venv/` ke Git.
+
+Note:
+Goods :)
